@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Pool;
 
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Rigidbody))]
@@ -10,30 +11,77 @@ public class Projectile : MonoBehaviour
     public LayerMask layers;
     public float collisionForceMultiplier = 2f;
     public float radius = .1f;
+
+    [Header("Decal")]
+    public GameObject spawnOnCollide;
+    public float decalLifetime = 10f;
+    public float decalOffset = 0.01f;
+
     [HideInInspector]
     public Rigidbody rb;
+    [HideInInspector]
+    public GameObject root;
 
+    ObjectPool<Projectile> pool;
+    Vector3 startLocalPosition;
+    Quaternion startLocalRotation;
     Vector3 lastPos;
-    void Start()
+    float releaseTime;
+    bool active;
+
+    void Awake()
     {
         rb = GetComponent<Rigidbody>();
-        rb.AddRelativeForce(new Vector3(Random.Range(forceMin.x, forceMax.x), Random.Range(forceMin.y, forceMax.y), Random.Range(forceMin.z, forceMax.z)));
-        Destroy(gameObject, disappearTime);
-        lastPos = transform.position;
-        transform.parent = null;
+        startLocalPosition = transform.localPosition;
+        startLocalRotation = transform.localRotation;
     }
 
-    private void FixedUpdate()
+    public void Setup(GameObject rootObject, ObjectPool<Projectile> ownerPool)
     {
+        root = rootObject;
+        pool = ownerPool;
+    }
+
+    public void Launch(Vector3 position, Quaternion rotation)
+    {
+        root.transform.SetPositionAndRotation(position, rotation);
+        root.SetActive(true);
+
+        transform.SetLocalPositionAndRotation(startLocalPosition, startLocalRotation);
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+        rb.position = transform.position;
+        rb.rotation = transform.rotation;
+
+        rb.AddRelativeForce(new Vector3(
+            Random.Range(forceMin.x, forceMax.x),
+            Random.Range(forceMin.y, forceMax.y),
+            Random.Range(forceMin.z, forceMax.z)));
+
+        lastPos = transform.position;
+        releaseTime = Time.time + disappearTime;
+        active = true;
+    }
+
+    void FixedUpdate()
+    {
+        if (!active)
+        {
+            return;
+        }
+
+        if (Time.time >= releaseTime)
+        {
+            ReleaseToPool();
+            return;
+        }
+
         Vector3 dir = transform.position - lastPos;
 
-        Debug.DrawRay(lastPos, dir, Color.blue, disappearTime);
-
-        RaycastHit hit;
-
-        if (Physics.SphereCast(lastPos, radius, dir, out hit, dir.magnitude, layers))
+        if (Physics.SphereCast(lastPos, radius, dir, out RaycastHit hit, dir.magnitude, layers))
         {
             Hitted(hit);
+            return;
         }
 
         lastPos = transform.position;
@@ -41,10 +89,41 @@ public class Projectile : MonoBehaviour
 
     void Hitted(RaycastHit hit)
     {
-        if (hit.rigidbody)
+        if (hit.rigidbody != null)
         {
-            hit.rigidbody.AddForceAtPosition(rb.linearVelocity * rb.mass * collisionForceMultiplier, this.transform.position);
+            hit.rigidbody.AddForceAtPosition(rb.linearVelocity * rb.mass * collisionForceMultiplier, transform.position);
         }
-        Destroy(gameObject);
+
+        if (spawnOnCollide != null)
+        {
+            Vector3 pos = hit.point + hit.normal * decalOffset;
+            Quaternion rot = Quaternion.LookRotation(hit.normal);
+            GameObject decal = Instantiate(spawnOnCollide, pos, rot);
+            if (hit.rigidbody != null)
+            {
+                decal.transform.SetParent(hit.collider.transform);
+            }
+            Destroy(decal, decalLifetime);
+        }
+
+        ReleaseToPool();
+    }
+
+    void ReleaseToPool()
+    {
+        if (!active)
+        {
+            return;
+        }
+        active = false;
+
+        if (pool != null)
+        {
+            pool.Release(this);
+        }
+        else if (root != null)
+        {
+            Destroy(root);
+        }
     }
 }

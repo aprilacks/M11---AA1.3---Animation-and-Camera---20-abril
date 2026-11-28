@@ -21,9 +21,9 @@ public class GroundDetector : MonoBehaviour
         Ray ray = new Ray(transform.position + transform.up * height, -transform.up);
 
 
-        if(Physics.SphereCast(ray, radius, out _hit, length))
+        if (Physics.SphereCast(ray, radius, out _hit, length))
         {
-            if (!grounded) 
+            if (!grounded)
             {
                 groundedDown?.Invoke();
             }
@@ -45,7 +45,7 @@ public class GroundDetector : MonoBehaviour
         Gizmos.color = Color.gray;
         Gizmos.DrawWireSphere(transform.position + transform.up * height, radius);
         Gizmos.DrawWireSphere(transform.position + transform.up * height + -transform.up * length, radius);
-        if(grounded)
+        if (grounded)
         {
             Gizmos.color = Color.green;
             Gizmos.DrawWireSphere(transform.position + transform.up * height + -transform.up * hit.distance, radius);

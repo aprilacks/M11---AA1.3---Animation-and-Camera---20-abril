@@ -31,6 +31,8 @@ public class CameraScript : MonoBehaviour
 
     void Start()
     {
+        //me molesta elr aton
+        Cursor.lockState = CursorLockMode.Locked;
         if (player == null)
         {
             Debug.LogWarning("CameraScript: falta asignar 'player' en el Inspector.", this);
